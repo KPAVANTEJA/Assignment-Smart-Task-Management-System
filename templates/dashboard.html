@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dashboard – TaskFlow</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+</head>
+<body class="app-page">
+
+<!-- ── Sidebar ─────────────────────────────────── -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">✓</div>
+    <span>TaskFlow</span>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="#" class="nav-item active" data-tab="tasks">Tasks</a>
+    <a href="#" class="nav-item" data-tab="analytics">Analytics</a>
+  </nav>
+  <div class="sidebar-user">
+    <div class="user-avatar" id="userAvatar">?</div>
+    <div class="user-info">
+      <span id="userName">Loading…</span>
+      <small id="userEmail"></small>
+    </div>
+    <button class="btn-icon" title="Logout" onclick="logout()">Logout</button>
+  </div>
+</aside>
+
+<!-- ── Main ────────────────────────────────────── -->
+<main class="main-content">
+
+  <!-- WS status bar -->
+  <div id="wsBar" class="ws-bar ws-connecting">Connecting…</div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ══ Tasks tab ══ -->
+  <section id="tab-tasks" class="tab-section active">
+    <div class="page-header">
+      <h2>My Tasks</h2>
+      <button class="btn btn-primary" onclick="openModal()">+ New Task</button>
+    </div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <select id="filterStatus" onchange="loadTasks()">
+        <option value="">All Status</option>
+        <option value="pending">Pending</option>
+        <option value="in_progress">In Progress</option>
+        <option value="completed">Completed</option>
+      </select>
+      <select id="filterPriority" onchange="loadTasks()">
+        <option value="">All Priority</option>
+        <option value="high">High</option>
+        <option value="medium">Medium</option>
+        <option value="low">Low</option>
+      </select>
+      <input id="searchInput" type="text" placeholder="Search tasks…"
+             oninput="filterLocal()"/>
+    </div>
+
+    <div id="taskList" class="task-list">
+      <div class="loading-spinner">Loading tasks…</div>
+    </div>
+  </section>
+
+  <!-- ══ Analytics tab ══ -->
+  <section id="tab-analytics" class="tab-section">
+    <div class="page-header"><h2>Analytics</h2></div>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <div class="stat-value" id="statTotal">—</div>
+        <div class="stat-label">Total Tasks</div>
+      </div>
+      <div class="stat-card completed">
+        <div class="stat-value" id="statCompleted">—</div>
+        <div class="stat-label">Completed</div>
+      </div>
+      <div class="stat-card progress">
+        <div class="stat-value" id="statInProgress">—</div>
+        <div class="stat-label">In Progress</div>
+      </div>
+      <div class="stat-card pending">
+        <div class="stat-value" id="statPending">—</div>
+        <div class="stat-label">Pending</div>
+      </div>
+    </div>
+
+    <!-- Completion bar -->
+    <div class="analytics-card">
+      <h3>Completion Rate</h3>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="completionBar" style="width:0%"></div>
+      </div>
+      <p id="completionPct" class="pct-label">0%</p>
+    </div>
+
+    <!-- Priority breakdown -->
+    <div class="analytics-card">
+      <h3>Tasks by Priority</h3>
+      <div class="bar-chart" id="priorityChart"></div>
+    </div>
+
+    <!-- Priority completion rates -->
+    <div class="analytics-card">
+      <h3>Completion Rate by Priority</h3>
+      <div id="priorityCompletion" class="priority-completion"></div>
+    </div>
+
+    <!-- Daily trend -->
+    <div class="analytics-card">
+      <h3>Daily Task Creation (last 7 days)</h3>
+      <div class="bar-chart" id="dailyChart"></div>
+      <p style="font-size:0.75rem;color:var(--text-muted);margin-top:0.5rem">
+        Avg completion time: <strong id="avgTime">—</strong>
+      </p>
+    </div>
+  </section>
+</main>
+
+<!-- ── Task Modal ──────────────────────────────── -->
+<div id="taskModal" class="modal-overlay hidden" onclick="closeModalOutside(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modalTitle">New Task</h3>
+      <button class="btn-icon" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="modalAlert" class="alert hidden"></div>
+      <div class="form-group">
+        <label>Title *</label>
+        <input id="taskTitle" type="text" placeholder="Task title" maxlength="200"/>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <textarea id="taskDesc" rows="3" placeholder="Optional description…"></textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Priority</label>
+          <select id="taskPriority">
+            <option value="low">Low</option>
+            <option value="medium" selected>Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="taskStatus">
+            <option value="pending">Pending</option>
+            <option value="in_progress">In Progress</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveTask()">Save Task</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Delete Confirm ─────────────────────────── -->
+<div id="deleteModal" class="modal-overlay hidden" onclick="closeDeleteOutside(event)">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>Delete Task?</h3>
+      <button class="btn-icon" onclick="closeDelete()">✕</button>
+    </div>
+    <div class="modal-body">
+      <p>Are you sure you want to delete "<strong id="deleteTaskTitle"></strong>"?
+         This action cannot be undone.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeDelete()">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
